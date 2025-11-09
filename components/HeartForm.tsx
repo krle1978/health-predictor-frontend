@@ -39,29 +39,34 @@ export default function PredictionOfHeartDisease() {
     }
   }, [formData.height, formData.weight])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
+    const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault()
+  setLoading(true)
+  setResult(null)
+
+  try {
+    // šaljemo samo feature-e koje backend očekuje
+    const { age, sex, cp, thalach, ca, oldpeak, thal, slope } = formData
+
+    const payload = { age, sex, cp, thalach, ca, oldpeak, thal, slope }
+
+    const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/predict/heart`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || "Prediction failed")
+
+    setResult({ prediction: data.prediction, confidence: data.confidence })
+  } catch (error) {
+    console.error(error)
     setResult(null)
-
-    try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/predict/heart`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      })
-
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || "Prediction failed")
-
-      setResult({ prediction: data.prediction, confidence: data.confidence })
-    } catch (error) {
-      console.error(error)
-      setResult(null)
-    } finally {
-      setLoading(false)
-    }
+  } finally {
+    setLoading(false)
   }
+}
 
   // Funkcija za određivanje boje BMI rezultata
   const getBmiColor = (bmi: number) => {
