@@ -10,7 +10,6 @@ export default function PredictionOfDiabetes() {
     HeartDiseaseorAttack: "",
     Height: "",
     Weight: "",
-    BMI: "",
     PhysActivity: "",
     GenHlth: "",
     PhysHlth: "",
@@ -19,12 +18,13 @@ export default function PredictionOfDiabetes() {
   })
 
   const [result, setResult] = useState<{ prediction: string; confidence: number } | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  // 🧮 BMI calculation
-  const height = parseFloat(formData.Height)
-  const weight = parseFloat(formData.Weight)
-  const bmi = height && weight ? +(weight / Math.pow(height / 100, 2)).toFixed(1) : 0
+  // 🧮 BMI izračunavanje
+  const height = Number(formData.Height)
+  const weight = Number(formData.Weight)
+  const bmi = height > 0 && weight > 0 ? +(weight / Math.pow(height / 100, 2)).toFixed(1) : 0
 
   const bmiColor =
     bmi < 18.5 ? "text-blue-500" :
@@ -41,33 +41,37 @@ export default function PredictionOfDiabetes() {
     e.preventDefault()
     setLoading(true)
     setResult(null)
+    setError(null)
+
+    const payload = {
+      HighChol: Number(formData.HighChol),
+      BMI: bmi,
+      Smoker: Number(formData.Smoker),
+      HeartDiseaseorAttack: Number(formData.HeartDiseaseorAttack),
+      PhysActivity: Number(formData.PhysActivity),
+      GenHlth: Number(formData.GenHlth),
+      PhysHlth: Number(formData.PhysHlth),
+      DiffWalk: Number(formData.DiffWalk),
+      Age: Number(formData.Age)
+    }
 
     try {
-      const payload = {
-        HighChol: formData.HighChol,
-        BMI: bmi,
-        Smoker: formData.Smoker,
-        HeartDiseaseorAttack: formData.HeartDiseaseorAttack,
-        PhysActivity: formData.PhysActivity,
-        GenHlth: formData.GenHlth,
-        PhysHlth: formData.PhysHlth,
-        DiffWalk: formData.DiffWalk,
-        Age: formData.Age
-      }
-
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/predict/diabetes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(payload)
       })
 
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || "Prediction failed")
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || `Server error (${res.status})`)
+      }
 
+      const data = await res.json()
       setResult({ prediction: data.prediction, confidence: data.confidence })
-    } catch (error) {
-      console.error(error)
-      setResult(null)
+    } catch (err: any) {
+      console.error("❌ Diabetes prediction error:", err)
+      setError(err.message || "Unexpected error occurred.")
     } finally {
       setLoading(false)
     }
@@ -147,13 +151,19 @@ export default function PredictionOfDiabetes() {
           </button>
         </form>
 
+        {error && (
+          <p className="text-red-600 mt-4 font-semibold text-center">
+            ⚠️ {error}
+          </p>
+        )}
+
         <details className="mt-6 cursor-pointer text-sm text-gray-700 bg-gray-50 p-4 rounded-lg">
           <summary className="font-semibold text-brandBlue">🛈 Instructions (click to expand)</summary>
           <ul className="mt-3 list-disc pl-6 space-y-1">
             <li><b>HighChol:</b> 0 = No, 1 = Yes — High cholesterol diagnosis.</li>
             <li><b>Smoker:</b> 0 = No, 1 = Yes — Smoking status.</li>
             <li><b>HeartDiseaseorAttack:</b> 0 = No, 1 = Yes — Heart disease history.</li>
-            <li><b>Height / Weight:</b> Height in cm, Weight in kg — Used to compute BMI.</li>
+            <li><b>Height / Weight:</b> Used to compute BMI (auto-calculated).</li>
             <li><b>BMI:</b> Computed automatically; 18.5–24.9 is healthy.</li>
             <li><b>PhysActivity:</b> 0 = No, 1 = Yes — Regular physical activity.</li>
             <li><b>GenHlth:</b> 1 = Excellent → 5 = Poor — General health rating.</li>
@@ -183,7 +193,9 @@ export default function PredictionOfDiabetes() {
                 animate={{ scale: 1.05 }}
                 transition={{ duration: 0.6, repeat: Infinity, repeatType: "reverse", ease: "easeInOut" }}
               >
-                {result.prediction === "Positive" ? "⚠️ Diabetes Risk Detected" : "✅ No Diabetes Risk"}
+                {result.prediction === "Positive"
+                  ? "⚠️ Diabetes Risk Detected"
+                  : "✅ No Diabetes Risk"}
               </motion.p>
               <motion.p
                 className="text-2xl font-bold mt-2"
